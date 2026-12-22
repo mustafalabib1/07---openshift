@@ -1,87 +1,91 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: mysql-pvc
+    name: mysql-pvc
 spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 5Gi
+    accessModes:
+        - ReadWriteOnce
+    resources:
+        requests:
+            storage: 5Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: mysql
-  labels:
-    app: mysql
-  annotations:
-    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"mysql:8.0"},"fieldPath":"spec.template.spec.containers[?(@.name==\"mysql\")].image"}]'
-spec:
-  replicas: 1 # Manual scaling only (no HPA)
-  strategy:
-    type: Recreate # Prevents multi-attach conflicts on ReadWriteOnce PVC
-  selector:
-    matchLabels:
-      app: mysql
-  template:
-    metadata:
-      labels:
+    name: mysql
+    labels:
         app: mysql
-    spec:
-      containers:
-        - name: mysql
-          image: mysql:8.0
-          ports:
-            - containerPort: 3306
-              name: mysql
-          env:
-            - name: MYSQL_DATABASE
-              valueFrom:
-                configMapKeyRef:
-                  name: wordpress-config
-                  key: MYSQL_DATABASE
-            - name: MYSQL_USER
-              valueFrom:
-                configMapKeyRef:
-                  name: wordpress-config
-                  key: MYSQL_USER
-            - name: MYSQL_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: db-secret
-                  key: MYSQL_PASSWORD
-            - name: MYSQL_ROOT_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: db-secret
-                  key: MYSQL_ROOT_PASSWORD
-          volumeMounts:
-            - name: mysql-data
-              mountPath: /var/lib/mysql/data
-          readinessProbe:
-            tcpSocket:
-              port: 3306
-            initialDelaySeconds: 10
-            periodSeconds: 10
-          livenessProbe:
-            tcpSocket:
-              port: 3306
-            initialDelaySeconds: 30
-            periodSeconds: 20
-      volumes:
-        - name: mysql-data
-          persistentVolumeClaim:
-            claimName: mysql-pvc
+    annotations:
+        image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"mysql:8.0"},"fieldPath":"spec.template.spec.containers[?(@.name==\"mysql\")].image"}]'
+spec:
+    replicas: 1 # Manual scaling only (no HPA)
+    strategy:
+        type: Recreate # Prevents multi-attach conflicts on ReadWriteOnce PVC
+    selector:
+        matchLabels:
+            app: mysql
+    template:
+        metadata:
+            labels:
+                app: mysql
+        spec:
+            containers:
+                - name: mysql
+                  image: mysql:8.0
+                  ports:
+                      - containerPort: 3306
+                        name: mysql
+                  env:
+                      - name: MYSQL_DATABASE
+                        valueFrom:
+                            configMapKeyRef:
+                                name: wordpress-config
+                                key: MYSQL_DATABASE
+                      - name: MYSQL_USER
+                        valueFrom:
+                            configMapKeyRef:
+                                name: wordpress-config
+                                key: MYSQL_USER
+                      - name: MYSQL_PASSWORD
+                        valueFrom:
+                            secretKeyRef:
+                                name: db-secret
+                                key: MYSQL_PASSWORD
+                      - name: MYSQL_ROOT_PASSWORD
+                        valueFrom:
+                            secretKeyRef:
+                                name: db-secret
+                                key: MYSQL_ROOT_PASSWORD
+                  volumeMounts:
+                      - name: mysql-data
+                        mountPath: /var/lib/mysql/data
+                  readinessProbe:
+                      exec:
+                          command:
+                              - mysqladmin
+                              - ping
+                      initialDelaySeconds: 10
+                      periodSeconds: 10
+                  livenessProbe:
+                      exec:
+                          command:
+                              - mysqladmin
+                              - ping
+                      initialDelaySeconds: 30
+                      periodSeconds: 20
+            volumes:
+                - name: mysql-data
+                  persistentVolumeClaim:
+                      claimName: mysql-pvc
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: mysql
+    name: mysql
 spec:
-  selector:
-    app: mysql
-  ports:
-    - name: mysql
-      port: 3306
-      targetPort: 3306
+    selector:
+        app: mysql
+    ports:
+        - name: mysql
+          port: 3306
+          targetPort: 3306
