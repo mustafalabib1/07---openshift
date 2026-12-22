@@ -1,0 +1,180 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: wp-window-sa
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: window-manager-role
+rules:
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    resourceNames:
+      - wordpress-access-window
+      - phpmyadmin-access-window
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: window-manager-rb
+subjects:
+  - kind: ServiceAccount
+    name: wp-window-sa
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: window-manager-role
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wordpress-access-window
+spec:
+  podSelector:
+    matchLabels:
+      app: wordpress
+  policyTypes:
+    - Ingress
+  ingress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: phpmyadmin-access-window
+spec:
+  podSelector:
+    matchLabels:
+      app: phpmyadmin
+  policyTypes:
+    - Ingress
+  ingress: []
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wp-allow-2pm
+spec:
+  schedule: "0 14 * * *"
+  timeZone: "Africa/Cairo"
+  concurrencyPolicy: Replace
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: wp-window-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: toggle
+              image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
+                  oc patch networkpolicy wordpress-access-window -n "$NS" --type=merge \
+                    -p '{"spec":{"ingress":[{"from":[{"namespaceSelector":{"matchLabels":{"network.openshift.io/policy-group":"ingress"}}}],"ports":[{"protocol":"TCP","port":8080}]}]}}'
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wp-deny-6pm
+spec:
+  schedule: "0 18 * * *"
+  timeZone: "Africa/Cairo"
+  concurrencyPolicy: Replace
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: wp-window-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: toggle
+              image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
+                  oc patch networkpolicy wordpress-access-window -n "$NS" --type=merge \
+                    -p '{"spec":{"ingress":[]}}'
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pma-allow-2pm
+spec:
+  schedule: "0 14 * * *"
+  timeZone: "Africa/Cairo"
+  concurrencyPolicy: Replace
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: wp-window-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: toggle
+              image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
+                  oc patch networkpolicy phpmyadmin-access-window -n "$NS" --type=merge \
+                    -p '{"spec":{"ingress":[{"from":[{"namespaceSelector":{"matchLabels":{"network.openshift.io/policy-group":"ingress"}}}],"ports":[{"protocol":"TCP","port":8080}]}]}}'
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pma-deny-6pm
+spec:
+  schedule: "0 18 * * *"
+  timeZone: "Africa/Cairo"
+  concurrencyPolicy: Replace
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: wp-window-sa
+          restartPolicy: OnFailure
+          containers:
+            - name: toggle
+              image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  NS="$(cat /var/run/secrets/kubernetes.io/serviceaccount/namespace)"
+                  oc patch networkpolicy phpmyadmin-access-window -n "$NS" --type=merge \
+                    -p '{"spec":{"ingress":[]}}'

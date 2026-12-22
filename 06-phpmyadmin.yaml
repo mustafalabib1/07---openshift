@@ -1,0 +1,107 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: phpmyadmin
+  labels:
+    app: phpmyadmin
+  annotations:
+    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"phpmyadmin:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"phpmyadmin\")].image"}]'
+spec:
+  replicas: 1 # Manual scaling only (no HPA; PHP sessions live per pod)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: phpmyadmin
+  template:
+    metadata:
+      labels:
+        app: phpmyadmin
+    spec:
+      containers:
+        - name: phpmyadmin
+          image: phpmyadmin:latest
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: PMA_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: wordpress-config
+                  key: PMA_HOST
+            - name: PMA_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: wordpress-config
+                  key: PMA_PORT
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          volumeMounts:
+            - name: pma-secret-file
+              mountPath: /etc/phpmyadmin/config.secret.inc.php
+              subPath: config.secret.inc.php
+              readOnly: true
+            - name: pma-sessions
+              mountPath: /sessions
+          startupProbe:
+            httpGet:
+              path: /health.html
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health.html
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health.html
+              port: 8080
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        - name: pma-secret-file
+          secret:
+            secretName: pma-secret
+        - name: pma-sessions
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: phpmyadmin
+spec:
+  selector:
+    app: phpmyadmin
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: phpmyadmin
+spec:
+  to:
+    kind: Service
+    name: phpmyadmin
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
